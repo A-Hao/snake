@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Snake | 霓虹貪食蛇</title>
+    <meta name="description" content="一個設計精美的霓虹風格貪食蛇遊戲">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&family=Press+Start+2P&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>NEON SNAKE</h1>
+            <div class="score-board">
+                <div class="score-item">
+                    <span class="label">LEVEL</span>
+                    <span id="game-level">1</span>
+                </div>
+                <div class="score-item">
+                    <span class="label">SCORE</span>
+                    <span id="score">0</span>
+                </div>
+                <div class="score-item">
+                    <span class="label">BEST</span>
+                    <span id="high-score">0</span>
+                </div>
+            </div>
+            
+            <div id="boss-container" class="boss-ui hidden">
+                <span class="boss-name" id="boss-name">BOSS: FROG</span>
+                <div class="hp-bar-bg">
+                    <div id="boss-hp-fill" class="hp-fill"></div>
+                </div>
+            </div>
+        </header>
+
+        <main class="game-area">
+            <canvas id="game-canvas" width="600" height="600"></canvas>
+            
+            <div id="start-screen" class="overlay">
+                <h2>NEON SNAKE</h2>
+                <div class="mode-selection">
+                    <button class="mode-btn glow-btn" data-mode="single">單人模式 (SINGLE)</button>
+                    <button class="mode-btn glow-btn" data-mode="two">雙人模式 (VS PLAYER)</button>
+                    <button class="mode-btn glow-btn" data-mode="cpu">挑戰電腦 (VS CPU)</button>
+                </div>
+                <p>P1: Arrow Keys | P2: WASD</p>
+            </div>
+
+            <div id="game-over-screen" class="overlay hidden">
+                <h2 class="game-over-text">GAME OVER</h2>
+                <p id="winner-text"></p>
+                <p>FINAL SCORE: <span id="final-score">0</span></p>
+                <button id="restart-btn" class="glow-btn">TRY AGAIN</button>
+            </div>
+
+            <div id="victory-screen" class="overlay hidden">
+                <h2 class="victory-text">LEVEL CLEAR!</h2>
+                <p>WELL DONE!</p>
+                <div class="next-hint">Press any key or click to continue</div>
+            </div>
+        </main>
+
+        <div id="status-bar" class="status-bar hidden">
+            <span id="status-text">INVINCIBLE: 15s</span>
+        </div>
+        
+        <div class="controls-hint">
+            <div class="key">↑</div>
+            <div class="key-row">
+                <div class="key">←</div>
+                <div class="key">↓</div>
+                <div class="key">→</div>
+            </div>
+        </div>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>
