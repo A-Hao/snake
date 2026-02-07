@@ -55,6 +55,7 @@
                 <p id="winner-text"></p>
                 <p>FINAL SCORE: <span id="final-score">0</span></p>
                 <button id="restart-btn" class="glow-btn">TRY AGAIN</button>
+                <div class="next-hint" style="margin-top: 20px;">Press any key to try again</div>
             </div>
 
             <div id="victory-screen" class="overlay hidden">
@@ -69,11 +70,11 @@
         </div>
         
         <div class="controls-hint">
-            <div class="key">↑</div>
+            <div class="key" id="key-up">↑</div>
             <div class="key-row">
-                <div class="key">←</div>
-                <div class="key">↓</div>
-                <div class="key">→</div>
+                <div class="key" id="key-left">←</div>
+                <div class="key" id="key-down">↓</div>
+                <div class="key" id="key-right">→</div>
             </div>
         </div>
     </div>

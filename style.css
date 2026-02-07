@@ -264,6 +264,15 @@ p {
     animation: flash 1s infinite;
 }
 
+.mode-selection {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    width: 100%;
+    max-width: 350px;
+    margin-bottom: 20px;
+}
+
 .glow-btn {
     background: transparent;
     color: var(--snake-color);
@@ -279,6 +288,8 @@ p {
     box-shadow: 0 0 10px rgba(0, 255, 157, 0.2);
     position: relative;
     overflow: hidden;
+    width: 100%; /* 確保按鈕填滿容器寬度 */
+    box-sizing: border-box;
 }
 
 .glow-btn:hover {

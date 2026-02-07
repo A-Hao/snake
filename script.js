@@ -95,10 +95,15 @@ let foodX = 15;
 let foodY = 15;
 let isGameRunning = false;
 let isVictoryScreen = false;
+let isGameOver = false;
 let isTransitioning = false;
 let transitionStartTime = 0;
 let transitionDuration = 2000;
 let transitionType = 'waterfall';
+
+// 手機觸控支援
+let touchStartX = 0;
+let touchStartY = 0;
 
 // 特殊狀態 (全域或單蛇的狀態，這裡保留全域變數可能需要視情況轉移到 Snake 類中)
 let specialItem = null; 
@@ -118,104 +123,192 @@ const bgmGainNode = audioCtx.createGain();
 bgmGainNode.connect(audioCtx.destination);
 bgmGainNode.gain.setValueAtTime(0.4, audioCtx.currentTime); // 提高全域音量
 
-const melodyMap = {
-    1: { // Level 1: Caterpillar (Bouncy & Simple)
-        melody: [{f: 261.6, d: 0.2}, {f: 329.6, d: 0.2}, {f: 392.0, d: 0.2}, {f: 523.3, d: 0.4}, {f: 440.0, d: 0.2}, {f: 349.2, d: 0.2}, {f: 261.6, d: 0.2}, {f: 293.7, d: 0.4}],
-        bass: [{f: 130.8, d: 0.4}, {f: 164.8, d: 0.4}, {f: 130.8, d: 0.4}, {f: 146.8, d: 0.4}]
+// --- 全新多軌和弦音樂引擎 (Procedural Polyphonic Engine) ---
+const AUDIO_CONFIG = {
+    masterVolume: 0.35,
+    echoVolume: 0.15,
+    tickRate: 0.125, // 1 tick = 12.5ms (基礎節拍單位)
+};
+
+// 輔助函式：頻率轉換 (MIDI Note to Frequency)
+function mtoaf(note) {
+    if (note === 0 || note === null) return 0;
+    return 440 * Math.pow(2, (note - 69) / 12);
+}
+
+// 音樂素材庫：定義豐富的和弦與旋律段落
+const scales = {
+    major: [0, 2, 4, 5, 7, 9, 11],
+    minor: [0, 2, 3, 5, 7, 8, 10],
+    phrygian: [0, 1, 3, 5, 7, 8, 10],
+    mystic: [0, 2, 3, 6, 7, 9, 10]
+};
+
+// 樂曲架構定義：每個關卡現在包含多個音軌，且具有 Verse/Chorus 的演進感
+const musicData = {
+    1: { // Level 1: Adventure (C Major, Uplifting)
+        bpm: 110,
+        scale: scales.major,
+        root: 60, // C4
+        segments: [
+            { // Part A (Verse)
+                melody: [60,64,67,72, 60,64,67,72, 65,69,72,77, 67,71,74,79],
+                chord: [48,52,55], // C Major
+                bass: [36, 36, 36, 36],
+                duration: 16
+            },
+            { // Part B (Chorus - Emotional peak)
+                melody: [72,74,72,69, 72,74,72,67, 69,72,69,65, 67,64,62,60],
+                chord: [45,48,52], // Am
+                bass: [33, 33, 41, 43],
+                duration: 16
+            }
+        ]
     },
-    2: { // Level 2: Frog (Jumpy Bass Style)
-        melody: [{f: 392.0, d: 0.3}, {f: 493.9, d: 0.3}, {f: 392.0, d: 0.3}, {f: 523.3, d: 0.3}, {f: 587.3, d: 0.6}, {f: 0, d: 0.3}],
-        bass: [{f: 98.0, d: 0.3}, {f: 123.5, d: 0.3}, {f: 98.0, d: 0.3}, {f: 130.8, d: 0.3}]
+    2: { // Level 2: Deep Blue (E Minor, Ethereal)
+        bpm: 90,
+        scale: scales.minor,
+        root: 52, // E3
+        segments: [
+            {
+                melody: [64,67,71,76, 74,71,67,64, 62,65,69,74, 72,69,65,62],
+                chord: [52,55,59], 
+                bass: [28, 28, 33, 33],
+                duration: 16
+            },
+            {
+                melody: [71,72,76,79, 81,79,76,72, 67,69,72,76, 74,71,67,64],
+                chord: [48,52,55], 
+                bass: [24, 24, 28, 28],
+                duration: 16
+            }
+        ]
     },
-    3: { // Level 3: Chick (Fast Retro)
-        melody: [{f: 523.3, d: 0.15}, {f: 587.3, d: 0.15}, {f: 659.3, d: 0.15}, {f: 523.3, d: 0.15}, {f: 784.0, d: 0.3}],
-        bass: [{f: 261.6, d: 0.15}, {f: 196.0, d: 0.15}, {f: 261.6, d: 0.15}, {f: 329.6, d: 0.15}]
-    },
-    4: { // Level 4: Mouse (Chaotic MIDI)
-        melody: [{f: 440.0, d: 0.2}, {f: 415.3, d: 0.2}, {f: 440.0, d: 0.2}, {f: 466.2, d: 0.2}, {f: 349.2, d: 0.2}],
-        bass: [{f: 110.0, d: 0.2}, {f: 103.8, d: 0.2}, {f: 110.0, d: 0.2}, {f: 116.5, d: 0.4}]
-    },
-    5: { // Level 5: Bird/Dragon (Epic SNES)
-        melody: [{f: 523.3, d: 0.4}, {f: 659.3, d: 0.4}, {f: 784.0, d: 0.4}, {f: 1046.5, d: 0.8}, {f: 880.0, d: 0.4}],
-        bass: [{f: 130.8, d: 0.4}, {f: 164.8, d: 0.4}, {f: 196.0, d: 0.4}, {f: 261.6, d: 0.4}]
-    }
+    // ... 更多關卡將在 playNote 中動態生成或循環
 };
 
 function playBGM() {
     if (bgmInterval) return;
     if (audioCtx.state === 'suspended') audioCtx.resume();
 
-    let noteIndex = 0;
-    let playingStarMode = false;
-    let currentBgmLevel = level;
+    // 建立延遲效果 (Echo/Reverb) 讓音樂更有現代感
+    const delay = audioCtx.createDelay();
+    delay.delayTime.value = 0.375;
+    const delayFeedback = audioCtx.createGain();
+    delayFeedback.gain.value = 0.3;
+    const delayVolume = audioCtx.createGain();
+    delayVolume.gain.value = AUDIO_CONFIG.echoVolume;
 
-    // 模擬 SNES 樂器合成
-    function createSnesInstrument(freq, dur, type, volume = 0.2, detune = 0) {
+    delay.connect(delayFeedback);
+    delayFeedback.connect(delay);
+    delay.connect(delayVolume);
+    delayVolume.connect(bgmGainNode);
+
+    let tick = 0;
+    let sequenceIndex = 0;
+    let playingStarMode = false;
+
+    function synth(freq, dur, type, vol, filterFreq = 2000, hasEcho = false) {
         if (freq <= 0) return;
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = type; // square, sawtooth, triangle
-        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-        osc.detune.setValueAtTime(detune, audioCtx.currentTime);
-        gain.connect(bgmGainNode);
-        osc.connect(gain);
-        
         const now = audioCtx.currentTime;
-        gain.gain.setValueAtTime(0, now);
-        gain.gain.linearRampToValueAtTime(volume, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        const f = audioCtx.createBiquadFilter();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
         
+        f.type = 'lowpass';
+        f.frequency.setValueAtTime(filterFreq, now);
+        f.frequency.exponentialRampToValueAtTime(filterFreq / 4, now + dur);
+
+        g.gain.setValueAtTime(0, now);
+        g.gain.linearRampToValueAtTime(vol, now + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        osc.connect(f);
+        f.connect(g);
+        g.connect(bgmGainNode);
+        if (hasEcho) g.connect(delay);
+
         osc.start(now);
         osc.stop(now + dur);
     }
 
-    function playNote() {
+    function playTick() {
         if (!isGameRunning || isVictoryScreen) { stopBGM(); return; }
-        if (audioCtx.state === 'suspended') audioCtx.resume();
         
         const anyInvincible = snakes.some(s => s.isInvincible);
-        if (anyInvincible !== playingStarMode) { playingStarMode = anyInvincible; noteIndex = 0; }
-        if (level !== currentBgmLevel && !anyInvincible) { currentBgmLevel = level; noteIndex = 0; }
+        if (anyInvincible !== playingStarMode) { playingStarMode = anyInvincible; tick = 0; }
 
-        const starMelody = [
-            {f: 523.3, d: 0.1}, {f: 659.3, d: 0.1}, {f: 784.0, d: 0.1}, {f: 1046.5, d: 0.1},
-            {f: 1174.7, d: 0.1}, {f: 1318.5, d: 0.2}, {f: 1046.5, d: 0.1}, {f: 523.3, d: 0.2}
-        ];
-
-        const currentMap = melodyMap[level] || melodyMap[1];
-        const melody = playingStarMode ? starMelody : currentMap.melody;
-        const bass = playingStarMode ? starMelody.map(n => ({f: n.f/2, d: n.d})) : currentMap.bass;
-        
-        const note = melody[noteIndex % melody.length];
-        const bassNote = bass[noteIndex % bass.length];
-        const duration = note.d;
-        
-        // 主旋律 - 典型的 SNES Square Wave
-        createSnesInstrument(note.f, duration, 'square', 0.2, 5);
-        createSnesInstrument(note.f, duration, 'square', 0.1, -5); // 微小失諧增加厚度
-        
-        // 低音聲部 - Triangle Wave (經典 SNES Bass)
-        if (bassNote) createSnesInstrument(bassNote.f, bassNote.d, 'triangle', 0.3);
-
-        // 模擬打擊樂 (每 4 拍一個 Noise)
-        if (noteIndex % 4 === 0) {
-            const noise = audioCtx.createOscillator();
-            const noiseGain = audioCtx.createGain();
-            noise.type = 'sawtooth';
-            noise.frequency.setValueAtTime(100, audioCtx.currentTime);
-            noiseGain.connect(bgmGainNode);
-            noise.connect(noiseGain);
-            noiseGain.gain.setValueAtTime(0.1, audioCtx.currentTime);
-            noiseGain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.05);
-            noise.start(); noise.stop(audioCtx.currentTime + 0.05);
+        let currentData;
+        if (playingStarMode) {
+            // 無敵星星：現代 EDM 跑酷曲風 (High Energy)
+            currentData = {
+                bpm: 160,
+                melody: [72, 75, 77, 80, 82, 84, 87, 92][tick % 8],
+                chord: tick % 16 < 8 ? [60,63,67] : [65,68,72],
+                bass: tick % 4 === 0 ? 36 : 0,
+                drums: tick % 2 === 0
+            };
+        } else {
+            // 一般關卡：根據關卡數與時間演進
+            const timeInLevel = Math.floor(tick / 64);
+            const levelConfig = musicData[level] || musicData[1];
+            const segIdx = timeInLevel % levelConfig.segments.length;
+            const segment = levelConfig.segments[segIdx];
+            
+            currentData = {
+                bpm: levelConfig.bpm,
+                melody: segment.melody[tick % segment.melody.length],
+                chord: segment.chord,
+                bass: segment.bass[Math.floor(tick / 4) % segment.bass.length],
+                drums: tick % 8 === 0 || tick % 8 === 4
+            };
         }
-        
-        noteIndex++;
-        let multiplier = playingStarMode ? 0.65 : (boss ? 0.75 : 1.0);
-        const delay = duration * multiplier * 1000 + (playingStarMode ? 0 : 20);
-        bgmInterval = setTimeout(playNote, delay);
+
+        const beatDur = 60 / currentData.bpm;
+        const now = audioCtx.currentTime;
+
+        // 1. Melody Track (現代鋸齒波 Synth)
+        if (currentData.melody) {
+            synth(mtoaf(currentData.melody), beatDur * 0.8, 'sawtooth', 0.1, 3000, true);
+        }
+
+        // 2. Harmony/Chords Track (溫暖三角形波 Pad)
+        if (tick % 8 === 0 && currentData.chord) {
+            currentData.chord.forEach(n => {
+                synth(mtoaf(n), beatDur * 3.5, 'triangle', 0.08, 1000, true);
+            });
+        }
+
+        // 3. Bass Track (深沉矩形波)
+        if (currentData.bass && tick % 2 === 0) {
+            synth(mtoaf(currentData.bass), beatDur * 0.6, 'square', 0.15, 500);
+        }
+
+        // 4. Percussion (模擬現代節拍)
+        if (currentData.drums) {
+            // Kick
+            synth(60, 0.1, 'sine', 0.2, 100);
+            // Snare-ish noise
+            if (tick % 8 === 4) {
+                const noise = audioCtx.createOscillator();
+                const noiseG = audioCtx.createGain();
+                noise.type = 'sawtooth';
+                noise.frequency.setValueAtTime(200, now);
+                noiseG.gain.setValueAtTime(0.05, now);
+                noiseG.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                noise.connect(noiseG);
+                noiseG.connect(bgmGainNode);
+                noise.start(); noise.stop(now + 0.1);
+            }
+        }
+
+        tick++;
+        bgmInterval = setTimeout(playTick, (beatDur / 2) * 1000);
     }
-    playNote();
+    playTick();
 }
 
 function stopBGM() {
@@ -315,6 +408,7 @@ modeBtns.forEach(btn => {
     btn.addEventListener('click', () => {
         if (audioCtx.state === 'suspended') audioCtx.resume();
         currentGameMode = btn.dataset.mode;
+        btn.blur(); // 移除焦點，防止空白鍵再次觸發點擊
         enterFullScreen();
         startGame();
     });
@@ -322,6 +416,7 @@ modeBtns.forEach(btn => {
 
 restartBtn.addEventListener('click', () => {
     if (audioCtx.state === 'suspended') audioCtx.resume();
+    restartBtn.blur(); // 移除焦點，防止空白鍵再次觸發點擊
     enterFullScreen();
     startGame();
 });
@@ -373,8 +468,12 @@ function startGame() {
     gameOverScreen.classList.add('hidden');
     victoryScreen.classList.add('hidden');
     isVictoryScreen = false;
+    isGameOver = false;
     scoreElement.textContent = score;
     levelElement.textContent = level;
+
+    // 清除觸控座標
+    touchStartX = 0; touchStartY = 0;
 
     // 開始過場動畫
     startTransition(() => {
@@ -485,12 +584,25 @@ function updateBossHp() {
     bossHpFill.style.width = percent + '%';
 }
 
-function victory() {
+function victory(msg) {
     isVictoryScreen = true;
     isGameRunning = false;
     clearTimeout(gameTimeout);
     playSound('victory');
     stopBGM();
+    
+    // 更新勝利訊息
+    const victoryTitle = document.querySelector('#victory-screen h2');
+    const victoryMsg = document.querySelector('#victory-screen p');
+    
+    if (msg) {
+        victoryTitle.textContent = "LEVEL COMPLETE!";
+        victoryMsg.textContent = msg;
+    } else {
+        victoryTitle.textContent = "LEVEL CLEAR!";
+        victoryMsg.textContent = "WELL DONE!";
+    }
+    
     victoryScreen.classList.remove('hidden');
 }
 
@@ -1297,7 +1409,39 @@ function spawnSpecialItem() {
 }
 
 function spawnWormholes() {
-    wormholes = { a: { x: Math.floor(Math.random() * tileCount), y: Math.floor(Math.random() * tileCount) }, b: { x: Math.floor(Math.random() * tileCount), y: Math.floor(Math.random() * tileCount) }, ttl: 15000 };
+    const aliveSnakes = snakes.filter(s => !s.isDead);
+    let portalA, portalB;
+
+    if (aliveSnakes.length > 0) {
+        // 入口 A：接近所有玩家的平均中心位置
+        const avgX = aliveSnakes.reduce((sum, s) => sum + s.x, 0) / aliveSnakes.length;
+        const avgY = aliveSnakes.reduce((sum, s) => sum + s.y, 0) / aliveSnakes.length;
+        
+        // 增加一點輕微隨機偏移，讓位置更自然
+        portalA = {
+            x: Math.floor(Math.max(0, Math.min(tileCount - 1, avgX + (Math.random() * 6 - 3)))),
+            y: Math.floor(Math.max(0, Math.min(tileCount - 1, avgY + (Math.random() * 6 - 3))))
+        };
+
+        // 出口 B：靠近目標 (食物/蛋)
+        // 放在食物周圍 2-4 格的範圍內，作為捷徑但不是直接重疊
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 2 + Math.random() * 2;
+        portalB = {
+            x: Math.floor(Math.max(0, Math.min(tileCount - 1, foodX + Math.cos(angle) * dist))),
+            y: Math.floor(Math.max(0, Math.min(tileCount - 1, foodY + Math.sin(angle) * dist)))
+        };
+        
+        // 確保兩個傳送門位置不重疊
+        if (portalA.x === portalB.x && portalA.y === portalB.y) {
+            portalB.x = (portalB.x + 2) % tileCount;
+        }
+    } else {
+        portalA = { x: Math.floor(Math.random() * tileCount), y: Math.floor(Math.random() * tileCount) };
+        portalB = { x: Math.floor(Math.random() * tileCount), y: Math.floor(Math.random() * tileCount) };
+    }
+
+    wormholes = { a: portalA, b: portalB, ttl: 15000 };
 }
 
 function placeFood(playEffect = true) {
@@ -1325,44 +1469,137 @@ function keyDownEvent(e) {
         nextLevel();
         return;
     }
+    if (isGameOver) {
+        startGame();
+        return;
+    }
     if (!isGameRunning || isTransitioning) return;
 
-    const p1 = snakes.find(s => s.id === 'p1');
-    const p2 = snakes.find(s => s.id === 'p2');
+    // 避免空白鍵或方向鍵捲動頁面
+    if ([32, 37, 38, 39, 40].includes(e.keyCode)) {
+        e.preventDefault();
+    }
 
-    // P1: Arrow Keys
+    const p1 = snakes.find(s => s.id === 'p1');
     if (p1 && !p1.isDead) {
         switch (e.keyCode) {
-            case 37: if (p1.lastVelocityX !== 1) { p1.velocityX = -1; p1.velocityY = 0; } break; // Left
-            case 38: if (p1.lastVelocityY !== 1) { p1.velocityX = 0; p1.velocityY = -1; } break; // Up
-            case 39: if (p1.lastVelocityX !== -1) { p1.velocityX = 1; p1.velocityY = 0; } break; // Right
-            case 40: if (p1.lastVelocityY !== -1) { p1.velocityX = 0; p1.velocityY = 1; } break; // Down
+            case 37: changeDirection(p1, 'left'); break;
+            case 38: changeDirection(p1, 'up'); break;
+            case 39: changeDirection(p1, 'right'); break;
+            case 40: changeDirection(p1, 'down'); break;
         }
     }
 
-    // P2: WASD (Only if not AI)
+    const p2 = snakes.find(s => s.id === 'p2');
     if (p2 && !p2.isAI && !p2.isDead) {
         switch (e.keyCode) {
-            case 65: if (p2.lastVelocityX !== 1) { p2.velocityX = -1; p2.velocityY = 0; } break; // A
-            case 87: if (p2.lastVelocityY !== 1) { p2.velocityX = 0; p2.velocityY = -1; } break; // W
-            case 68: if (p2.lastVelocityX !== -1) { p2.velocityX = 1; p2.velocityY = 0; } break; // D
-            case 83: if (p2.lastVelocityY !== -1) { p2.velocityX = 0; p2.velocityY = 1; } break; // S
+            case 65: changeDirection(p2, 'left'); break;
+            case 87: changeDirection(p2, 'up'); break;
+            case 68: changeDirection(p2, 'right'); break;
+            case 83: changeDirection(p2, 'down'); break;
         }
     }
 }
 
+// 統一的方向改變邏輯
+function changeDirection(snake, dir) {
+    switch (dir) {
+        case 'left':
+            if (snake.lastVelocityX !== 1) { snake.velocityX = -1; snake.velocityY = 0; }
+            break;
+        case 'up':
+            if (snake.lastVelocityY !== 1) { snake.velocityX = 0; snake.velocityY = -1; }
+            break;
+        case 'right':
+            if (snake.lastVelocityX !== -1) { snake.velocityX = 1; snake.velocityY = 0; }
+            break;
+        case 'down':
+            if (snake.lastVelocityY !== -1) { snake.velocityX = 0; snake.velocityY = 1; }
+            break;
+    }
+}
+
+// 畫面按鍵監聽
+document.getElementById('key-up').addEventListener('mousedown', (e) => { e.preventDefault(); const p1 = snakes.find(s => s.id === 'p1'); if (p1) changeDirection(p1, 'up'); });
+document.getElementById('key-down').addEventListener('mousedown', (e) => { e.preventDefault(); const p1 = snakes.find(s => s.id === 'p1'); if (p1) changeDirection(p1, 'down'); });
+document.getElementById('key-left').addEventListener('mousedown', (e) => { e.preventDefault(); const p1 = snakes.find(s => s.id === 'p1'); if (p1) changeDirection(p1, 'left'); });
+document.getElementById('key-right').addEventListener('mousedown', (e) => { e.preventDefault(); const p1 = snakes.find(s => s.id === 'p1'); if (p1) changeDirection(p1, 'right'); });
+
+// 同步支援觸控點擊
+document.getElementById('key-up').addEventListener('touchstart', (e) => { e.preventDefault(); const p1 = snakes.find(s => s.id === 'p1'); if (p1) changeDirection(p1, 'up'); });
+document.getElementById('key-down').addEventListener('touchstart', (e) => { e.preventDefault(); const p1 = snakes.find(s => s.id === 'p1'); if (p1) changeDirection(p1, 'down'); });
+document.getElementById('key-left').addEventListener('touchstart', (e) => { e.preventDefault(); const p1 = snakes.find(s => s.id === 'p1'); if (p1) changeDirection(p1, 'left'); });
+document.getElementById('key-right').addEventListener('touchstart', (e) => { e.preventDefault(); const p1 = snakes.find(s => s.id === 'p1'); if (p1) changeDirection(p1, 'right'); });
+
+// 手勢滑動支援
+document.addEventListener('touchstart', e => {
+    touchStartX = e.changedTouches[0].screenX;
+    touchStartY = e.changedTouches[0].screenY;
+    
+    // 如果在勝利或失敗畫面，點擊螢幕任何地方也可以繼續
+    if (isVictoryScreen) { nextLevel(); }
+    else if (isGameOver) { startGame(); }
+}, false);
+
+document.addEventListener('touchend', e => {
+    if (!isGameRunning || isTransitioning) return;
+    
+    const touchEndX = e.changedTouches[0].screenX;
+    const touchEndY = e.changedTouches[0].screenY;
+    
+    const dx = touchEndX - touchStartX;
+    const dy = touchEndY - touchStartY;
+    
+    // 確保滑動距離夠長，避免誤觸
+    if (Math.abs(dx) < 30 && Math.abs(dy) < 30) return;
+    
+    const p1 = snakes.find(s => s.id === 'p1');
+    if (!p1 || p1.isDead) return;
+
+    if (Math.abs(dx) > Math.abs(dy)) {
+        // 水平滑動
+        if (dx > 0) changeDirection(p1, 'right');
+        else changeDirection(p1, 'left');
+    } else {
+        // 垂直滑動
+        if (dy > 0) changeDirection(p1, 'down');
+        else changeDirection(p1, 'up');
+    }
+}, false);
+
 function gameOver() {
-    // 如果是挑戰電腦模式且玩家獲勝 (電腦蛇死亡，玩家蛇活著)，則視為過關
+    // 挑戰電腦模式的特殊判定
     if (currentGameMode === MODES.VS_CPU) {
         const p1 = snakes.find(s => s.id === 'p1');
         const cpu = snakes.find(s => s.id === 'p2');
-        if (cpu && cpu.isDead && p1 && !p1.isDead) {
-            victory();
+
+        // 如果玩家死了，就是真的 Game Over，不進入下一個關卡
+        if (p1 && p1.isDead) {
+            // 讓它掉到後面的標準 Game Over 邏輯
+        } else if (cpu && cpu.isDead) {
+            // 只有電腦死了，玩家還活著，視為勝過電腦並過關
+            isGameRunning = false;
+            clearTimeout(gameTimeout);
+            if (renderAnimationId) cancelAnimationFrame(renderAnimationId);
+            renderAnimationId = null;
+            stopBGM();
+
+            let resultMsg = "";
+            if (p1.score > cpu.score) {
+                resultMsg = `YOU WIN! Score: ${p1.score} vs ${cpu.score} (CPU Crashed)`;
+            } else if (cpu.score > p1.score) {
+                resultMsg = `YOU BEAT THE CPU! But CPU had higher score: ${p1.score} vs ${cpu.score}`;
+            } else {
+                resultMsg = `CPU CRASHED! It's a draw: ${p1.score} vs ${cpu.score}`;
+            }
+            victory(resultMsg);
             return;
         }
     }
 
-    isGameRunning = false; clearTimeout(gameTimeout); 
+    isGameRunning = false; 
+    isGameOver = true;
+    clearTimeout(gameTimeout); 
     if (renderAnimationId) cancelAnimationFrame(renderAnimationId); 
     renderAnimationId = null;
     playSound('gameover');
@@ -1377,7 +1614,8 @@ function gameOver() {
             if (currentGameMode === MODES.TWO_PLAYER) {
                 winnerText.textContent = (aliveSnake.id === 'p1' ? "PLAYER 1 WINS!" : "PLAYER 2 WINS!");
             } else if (currentGameMode === MODES.VS_CPU) {
-                winnerText.textContent = (aliveSnake.id === 'p1' ? "YOU WIN!" : "COMPUTER WINS!");
+                // 這裡一定是 P1 死了
+                winnerText.textContent = "COMPUTER WINS!";
             }
         } else {
             winnerText.textContent = "DRAW!";
